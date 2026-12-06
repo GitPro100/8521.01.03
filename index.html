@@ -242,7 +242,7 @@ body.completionScreenActive .appHeader,body.completionScreenActive .track{displa
     <section class="screen" id="S07" role="status" aria-live="polite">
       <p class="completionMessage">You've completed the survey. Thank you for your participation.</p>
     </section>
-    <section class="screen" id="SWITHDRAW"><h1>Participation Withdrawn</h1><p>You have withdrawn from the study. No completion code will be issued by this application.</p><p>Please follow the study platform instructions regarding your submission.</p></section><section class="screen" id="SDECLINE"><h1>Participation Declined</h1><p>You have chosen not to participate. No experimental task will be presented.</p></section>
+    <section class="screen" id="SWITHDRAW"><h1>Participation Withdrawn</h1><p>You have withdrawn from the study. No completion code will be issued by this application.</p><p>Please follow the study platform instructions regarding your submission.</p></section><section class="screen" id="SDECLINE"><h1>Participation Declined</h1><p>You have chosen not to participate. No experimental task will be presented.</p><p>The survey will now end automatically. If you are not redirected, please return to Prolific and select <strong>Stop Without Completing</strong>. Do not submit the normal study completion code.</p></section>
     <section class="screen" id="SDEVICE" aria-labelledby="deviceBlockTitle">
       
       <h1 id="deviceBlockTitle">Desktop or Laptop Required</h1>
@@ -260,7 +260,7 @@ body.completionScreenActive .appHeader,body.completionScreenActive .track{displa
 <script>
 (()=>{'use strict';
 const SPEC=JSON.parse(document.getElementById('study-config').textContent);
-const BUILD='8521.01.03_App_2026_1206_1228';
+const BUILD='8521.01.03_App_2026_1206_1310';
 const param=new URLSearchParams(location.search);
 // One distributable file, with automatic presentation-mode detection.
 // Local file:// = researcher preview by default. Explicit researcher URL flags
@@ -652,7 +652,25 @@ function stepForward(){
  }
  if(current==='S00'){
   const selected=$('input[name="consent"]:checked')?.value;
-  if(selected==='decline'){data.consent_response='decline';data.completion_status='declined';renderScreen('SDECLINE');return}
+  if(selected==='decline'){
+    // No experimental assignment or app data is collected from nonconsenting participants.
+    // The Qualtrics host receives only an operational no-consent event, then ends
+    // this survey through a dedicated Survey Flow branch, never the success path.
+    data.consent_response='decline';
+    data.consent_declined_at=new Date().toISOString();
+    data.completion_status='no_consent';
+    data.submission_state='no_consent_exit_requested';
+    data.completed=0;data.submission_validated=0;
+    renderScreen('SDECLINE');
+    if(live&&originOK&&pid&&incoming){
+      window.parent.postMessage({
+        type:'STUDY_8521_NO_CONSENT',study:SPEC.study,build:BUILD,
+        participant_id:pid,configuration_id:incoming,
+        consent_response:'decline',declined_at:data.consent_declined_at
+      },targetOrigin);
+    }
+    return;
+  }
   data.consent_response='agree';if(!assign(preview?$('#previewConfig').value:null)){renderScreen('SERROR');$('#errorText').textContent=fatal;return}
   validationAttempted=false;renderScreen('SGEN');return;
  }
@@ -905,7 +923,7 @@ setup();
     window.parent.postMessage({
       type: "STUDY_8521_RESIZE",
       study: "8521.01.03",
-      build: "8521.01.03_App_2026_1206_1228",
+      build: "8521.01.03_App_2026_1206_1310",
       participant_id: participant,
       configuration_id: assignment,
       height: height
